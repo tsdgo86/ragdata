@@ -1,0 +1,34 @@
+{
+  "workflow": {
+    "name": "Document Processing Workflow",
+    "description": "Process documents from Google Drive, extract content, summarize, and store in vector database"
+  },
+  "file_types": {
+    "csv": {
+      "extractor": "ExtractFromCSV",
+      "enabled": true
+    },
+    "pdf": {
+      "extractor": "ExtractFromPDF",
+      "enabled": true
+    },
+    "xlsx": {
+      "extractor": "ExtractFromXLSX",
+      "enabled": true,
+      "convert_to_xls": true
+    }
+  },
+  "processing": {
+    "aggregate": true,
+    "summarize": true,
+    "embed": true,
+    "store_vector": true
+  },
+  "xlsx_alternative_path": {
+    "enabled": true,
+    "convert_to_xls": true,
+    "edit_fields": true,
+    "append_to_sheet": true
+  }
+}
+

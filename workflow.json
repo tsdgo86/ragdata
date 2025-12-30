@@ -1,0 +1,475 @@
+{
+  "name": "Document Processing Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "execute-workflow",
+      "name": "Execute workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "fileCreated",
+        "watch": true
+      },
+      "id": "fileCreated",
+      "name": "fileCreated",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "1",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": "={{ $json.id }}"
+      },
+      "id": "download-file",
+      "name": "download: file",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [650, 300],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "1",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.API_BASE_URL }}{{ $env.API_CHECK_ENDPOINT }}",
+        "options": {
+          "queryParameters": {
+            "fileId": "={{ $json.id }}"
+          }
+        }
+      },
+      "id": "http-request",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.item.json;\nreturn {\n  exists: response.exists || false,\n  data: response.data || null\n};"
+      },
+      "id": "check-data-existed",
+      "name": "ChekDataExited",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.exists }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-exists",
+      "name": "if exits",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combine": "mergeByIndex"
+      },
+      "id": "combine",
+      "name": "combine",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "rules": [
+            {
+              "value1": "={{ $json.mimeType }}",
+              "operation": "contains",
+              "value2": "csv"
+            },
+            {
+              "value1": "={{ $json.mimeType }}",
+              "operation": "contains",
+              "value2": "pdf"
+            },
+            {
+              "value1": "={{ $json.mimeType }}",
+              "operation": "contains",
+              "value2": "xlsx"
+            }
+          ]
+        }
+      },
+      "id": "switch",
+      "name": "mode: Rules",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [1650, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileFormat": "csv",
+        "options": {}
+      },
+      "id": "extract-csv",
+      "name": "Extract From CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [1850, 200]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileFormat": "pdf",
+        "options": {}
+      },
+      "id": "extract-pdf",
+      "name": "Extract From PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [1850, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileFormat": "xlsx",
+        "options": {}
+      },
+      "id": "extract-xlsx",
+      "name": "Extract From XLSX",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [1850, 400]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "aggregatedData"
+      },
+      "id": "aggregate",
+      "name": "Aggregate",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [2050, 300]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "summarize",
+        "text": "={{ JSON.stringify($json.aggregatedData) }}",
+        "options": {
+          "maxTokens": 500
+        }
+      },
+      "id": "summarize",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [2250, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "2",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "tableId": "={{ $env.SUPABASE_TABLE_NAME }}",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "content": "={{ $json.text }}",
+            "metadata": "={{ JSON.stringify($json) }}"
+          }
+        }
+      },
+      "id": "embedd-document",
+      "name": "EmbeddDocument",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [2450, 300],
+      "credentials": {
+        "supabaseApi": {
+          "id": "3",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "convert",
+        "convertTo": "xls"
+      },
+      "id": "convert-xls",
+      "name": "Convert to XLS",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1,
+      "position": [1850, 500]
+    },
+    {
+      "parameters": {
+        "fields": {
+          "values": [
+            {
+              "fieldName": "processed",
+              "fieldValue": "true"
+            },
+            {
+              "fieldName": "timestamp",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "edit-fields",
+      "name": "manual",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.3,
+      "position": [2050, 500]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "={{ $env.GOOGLE_SHEETS_ID }}",
+        "range": "={{ $env.GOOGLE_SHEETS_RANGE }}"
+      },
+      "id": "append-sheet",
+      "name": "append: sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [2250, 500],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Execute workflow": {
+      "main": [
+        [
+          {
+            "node": "fileCreated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fileCreated": {
+      "main": [
+        [
+          {
+            "node": "download: file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "download: file": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "ChekDataExited",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ChekDataExited": {
+      "main": [
+        [
+          {
+            "node": "if exits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "if exits": {
+      "main": [
+        [
+          {
+            "node": "combine",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "combine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "combine": {
+      "main": [
+        [
+          {
+            "node": "mode: Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "mode: Rules": {
+      "main": [
+        [
+          {
+            "node": "Extract From CSV",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract From PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract From XLSX",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Convert to XLS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract From CSV": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract From PDF": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract From XLSX": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "EmbeddDocument",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to XLS": {
+      "main": [
+        [
+          {
+            "node": "manual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "manual": {
+      "main": [
+        [
+          {
+            "node": "append: sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
+
